@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   clearPatientToken,
   createMyAppointment,
@@ -93,10 +93,15 @@ export default function PatientPortalApp() {
       ]);
       setPatient(profile);
       setData({ visits, prescriptions, labs, appointments });
+      setError("");
     } catch (err) {
-      clearPatientToken();
-      setPatient(null);
-      setError(err.message || "Could not open patient portal");
+      const msg = err.message || "";
+      // Only clear the token on explicit auth failures, not network/data errors
+      if (msg.includes("401") || msg.includes("Unauthorized") || msg.includes("Invalid") || msg.includes("expired")) {
+        clearPatientToken();
+        setPatient(null);
+      }
+      setError(msg || "Could not open patient portal. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -169,6 +174,8 @@ function PortalLogin({ onLogin, error: initialError }) {
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(initialError || "");
+
+  useEffect(() => { setError(initialError || ""); }, [initialError]);
 
   async function handleLogin() {
     if (phone.length < 10) return;
