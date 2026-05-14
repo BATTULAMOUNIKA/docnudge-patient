@@ -1,5 +1,8 @@
 # DocNudge Patient
 
-This repository is reserved for the standalone patient portal app.
+Standalone patient portal for `patient.docnudge.in`.
 
-Current status: the patient portal still lives inside `docnudge-dashboard/src/portal` and has not been extracted into this repo yet.
+Includes:
+- patient login and portal dashboard
+- appointments, prescriptions, and labs
+- emergency card and profile access
