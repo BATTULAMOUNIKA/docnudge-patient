@@ -17,7 +17,7 @@ import {
 import "./PatientPortal.css";
 
 const NAV = [
-  { id: "dashboard", label: "Home", icon: "ti-home" },
+  { id: "dashboard", label: "Dashboard", icon: "ti-home" },
   { id: "appointments", label: "Appointments", icon: "ti-calendar" },
   { id: "prescriptions", label: "Prescriptions", icon: "ti-prescription" },
   { id: "labs", label: "Lab Reports", icon: "ti-test-pipe" },
@@ -60,6 +60,14 @@ function linkedClinics(patient) {
   return patient?.clinic ? [{ name: patient.clinic, doctor_name: patient.doctor_name, speciality: patient.speciality }] : [];
 }
 
+function visitedClinics(patient, visits) {
+  const clinics = linkedClinics(patient);
+  return clinics.map((clinic, index) => ({
+    ...clinic,
+    visited_at: clinic.visited_at || clinic.last_visit_at || clinic.lastVisitAt || (index === 0 ? visits[0]?.visit_date : null),
+  }));
+}
+
 export default function PatientPortalApp() {
   const [patient, setPatient] = useState(null);
   const [data, setData] = useState({ visits: [], prescriptions: [], labs: [], appointments: [] });
@@ -99,6 +107,7 @@ export default function PatientPortalApp() {
     setPatient(null);
     setData({ visits: [], prescriptions: [], labs: [], appointments: [] });
     setPage("dashboard");
+    setError("");
   }
 
   if (loading) return <div className="portal-loading">Loading patient portal...</div>;
@@ -142,15 +151,14 @@ export default function PatientPortalApp() {
         <div className="portal-clinic">{patient.clinic || "DocNudge Clinic"}</div>
       </aside>
       <main className="portal-main">
-        <header className="portal-topbar">
-          <div>
-            <span>{NAV.find((item) => item.id === page)?.label}</span>
-            <strong>{patient.clinic || "DocNudge"}</strong>
-          </div>
-          <button className="portal-sos" onClick={() => setPage("emergency")}>
-            <i className="ti ti-alert-triangle" /> SOS
-          </button>
-        </header>
+        {page !== "dashboard" && (
+          <header className="portal-topbar">
+            <div>
+              <span>{NAV.find((item) => item.id === page)?.label}</span>
+              <strong>{patient.clinic || "DocNudge"}</strong>
+            </div>
+          </header>
+        )}
         <section className="portal-content">{pages[page]}</section>
       </main>
     </div>
@@ -208,49 +216,18 @@ function PortalLogin({ onLogin, error: initialError }) {
 
 function Dashboard({ patient, data, setPage }) {
   const upcoming = data.appointments.filter((item) => item.portal_status === "upcoming").slice(0, 3);
-  const latestVisit = data.visits[0];
-  const clinics = linkedClinics(patient);
+  const clinics = visitedClinics(patient, data.visits);
 
   return (
     <div className="portal-stack">
-      <div className="portal-hero">
-        <div>
-          <h2>{greeting()}, {firstName(patient.name)}</h2>
-          <p>{latestVisit ? `Last visit: ${formatDate(latestVisit.visit_date)}` : "Your health summary is ready."}</p>
-        </div>
-        <button onClick={() => setPage("emergency")}><i className="ti ti-first-aid-kit" /> Emergency Card</button>
-      </div>
-      <Panel title="Linked Clinics">
+      <Panel title="Clinics You Visited">
         <div className="portal-clinic-list">
           {clinics.length ? clinics.map((clinic, index) => <ClinicRow key={`${clinic.name}-${index}`} clinic={clinic} />) : <Empty text="No linked clinics yet" />}
         </div>
       </Panel>
-      <div className="portal-stats">
-        <Stat label="Visits" value={data.visits.length} tone="blue" />
-        <Stat label="Prescriptions" value={data.prescriptions.length} tone="green" />
-        <Stat label="Lab results" value={data.labs.length} tone="amber" />
-      </div>
-      <div className="portal-grid two">
-        <Panel title="Upcoming Appointments" action="View all" onAction={() => setPage("appointments")}>
-          {upcoming.length ? upcoming.map((item) => <AppointmentRow key={item.id} item={item} />) : <Empty text="No upcoming appointments" />}
-        </Panel>
-        <Panel title="Recent Prescriptions" action="View all" onAction={() => setPage("prescriptions")}>
-          {data.prescriptions.slice(0, 2).length ? data.prescriptions.slice(0, 2).map((rx) => <AppointmentRow key={rx.id} item={{ service_type: "Prescription", appointment_date: rx.created_at, appointment_time: `${(rx.medicines || []).length} medicines` }} />) : <Empty text="No prescriptions yet" />}
-        </Panel>
-      </div>
-      <div className="portal-actions">
-        {[
-          ["ti-prescription", "View Prescriptions", "prescriptions"],
-          ["ti-test-pipe", "Lab Reports", "labs"],
-          ["ti-calendar-plus", "Book Appointment", "appointments"],
-          ["ti-first-aid-kit", "Emergency Card", "emergency"],
-        ].map(([icon, label, target]) => (
-          <button key={target} onClick={() => setPage(target)}>
-            <i className={`ti ${icon}`} />
-            {label}
-          </button>
-        ))}
-      </div>
+      <Panel title="Upcoming Appointments" action="View all" onAction={() => setPage("appointments")}>
+        {upcoming.length ? upcoming.map((item) => <AppointmentRow key={item.id} item={item} />) : <Empty text="No upcoming appointments" />}
+      </Panel>
     </div>
   );
 }
@@ -262,6 +239,7 @@ function ClinicRow({ clinic }) {
       <div>
         <strong>{clinic.name}</strong>
         <span>{clinic.doctor_name || clinic.doctor || "Doctor"}{clinic.speciality || clinic.designation ? ` - ${clinic.speciality || clinic.designation}` : ""}</span>
+        <small>{clinic.visited_at ? `Visited on ${formatDate(clinic.visited_at)}` : "Visit date not available"}</small>
       </div>
     </div>
   );

@@ -101,6 +101,7 @@
 .portal-mini-row span,
 .portal-appointment span,
 .portal-row-button span,
+.portal-clinic-row small,
 .portal-security,
 .portal-tip {
   display: block;
@@ -169,7 +170,6 @@
   border-bottom: 1px solid var(--portal-border);
   display: flex;
   align-items: center;
-  justify-content: space-between;
   padding: 0 26px;
   background: rgba(255, 255, 255, 0.92);
 }
@@ -190,7 +190,6 @@
   max-width: 1180px;
 }
 
-.portal-hero,
 .portal-panel,
 .portal-upload,
 .portal-profile-head,
@@ -201,14 +200,6 @@
   border-radius: 14px;
 }
 
-.portal-hero {
-  padding: 24px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.portal-hero h2,
 .portal-page-head h2,
 .portal-profile-head h2,
 .portal-emergency-head h2 {
@@ -217,7 +208,6 @@
   margin: 0 0 5px;
 }
 
-.portal-hero p,
 .portal-profile-head p,
 .portal-emergency-head p,
 .portal-note p,
@@ -227,7 +217,6 @@
   margin: 0;
 }
 
-.portal-hero button,
 .portal-sos,
 .portal-primary,
 .portal-secondary,
@@ -243,9 +232,14 @@
 }
 
 .portal-primary,
-.portal-hero button {
+.portal-row-button {
   background: var(--portal-blue);
   color: #fff;
+}
+
+.portal-row-button {
+  background: transparent;
+  color: inherit;
 }
 
 .portal-primary:disabled {
@@ -277,7 +271,6 @@
 }
 
 .portal-stats,
-.portal-actions,
 .portal-grid.two,
 .portal-form-grid,
 .portal-emergency-grid {
@@ -294,8 +287,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.portal-stat,
-.portal-actions button {
+.portal-stat {
   background: var(--portal-surface);
   border: 1px solid var(--portal-border);
   border-radius: 12px;
