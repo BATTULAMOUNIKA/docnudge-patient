@@ -10,6 +10,7 @@ import {
   getMyVisits,
   getPatientProfile,
   loginWithPhone,
+  testLogin,
   getPatientToken,
   updatePatientProfile,
   uploadLabReport,
@@ -191,6 +192,19 @@ function PortalLogin({ onLogin, error: initialError }) {
     }
   }
 
+  async function handleDemoLogin() {
+    setLoading(true);
+    setError("");
+    try {
+      await testLogin();
+      await onLogin();
+    } catch (err) {
+      setError(err.message || "Demo login failed. No test patient available.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="portal-login">
       <div className="portal-login-card">
@@ -215,7 +229,10 @@ function PortalLogin({ onLogin, error: initialError }) {
         <button className="portal-primary" disabled={phone.length < 10 || loading} onClick={handleLogin}>
           {loading ? "Opening..." : "Login with Mobile Number"}
         </button>
-        <p className="portal-security">Use the mobile number registered with your clinic.</p>
+        <button className="portal-secondary" disabled={loading} onClick={handleDemoLogin} style={{ marginTop: 8 }}>
+          {loading ? "Opening..." : "Try Demo Login"}
+        </button>
+        <p className="portal-security">Use the mobile number registered with your clinic. Demo login loads the latest test patient.</p>
       </div>
     </div>
   );

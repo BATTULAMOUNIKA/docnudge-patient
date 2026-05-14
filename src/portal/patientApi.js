@@ -32,6 +32,12 @@ async function request(path, options = {}) {
 
 export const sendOtp = (phone) => request("/patient/auth/send-otp", { method: "POST", body: JSON.stringify({ phone }) });
 
+export async function testLogin() {
+  const data = await request("/patient/auth/test-login", { method: "POST", body: "{}" });
+  if (data.token) savePatientToken(data.token);
+  return data;
+}
+
 export async function loginWithPhone(phone) {
   const data = await request("/patient/auth/login", { method: "POST", body: JSON.stringify({ phone }) });
   if (data.token) savePatientToken(data.token);
