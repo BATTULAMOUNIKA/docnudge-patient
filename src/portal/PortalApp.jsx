@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Icon from "../components/Icon";
 import {
   clearPatientToken,
   createMyAppointment,
@@ -22,6 +23,7 @@ const NAV = [
   { id: "appointments", label: "Appointments", icon: "ti-calendar" },
   { id: "prescriptions", label: "Prescriptions", icon: "ti-prescription" },
   { id: "labs", label: "Lab Reports", icon: "ti-test-pipe" },
+  { id: "vaccinations", label: "Vaccinations", icon: "ti-shield-check" },
   { id: "emergency", label: "Emergency Card", icon: "ti-first-aid-kit", badge: "SOS" },
   { id: "profile", label: "My Profile", icon: "ti-user-circle" },
 ];
@@ -124,6 +126,7 @@ export default function PatientPortalApp() {
     appointments: <Appointments data={data} refresh={loadPortal} />,
     prescriptions: <Prescriptions prescriptions={data.prescriptions} />,
     labs: <LabReports labs={data.labs} refresh={loadPortal} />,
+    vaccinations: <Vaccinations patient={patient} />,
     emergency: <EmergencyCard patient={patient} prescriptions={data.prescriptions} />,
     profile: <Profile patient={patient} setPatient={setPatient} onLogout={handleLogout} />,
   };
@@ -148,7 +151,7 @@ export default function PatientPortalApp() {
         <nav className="portal-nav">
           {NAV.map((item) => (
             <button key={item.id} className={page === item.id ? "active" : ""} onClick={() => setPage(item.id)}>
-              <i className={`ti ${item.icon}`} />
+              <Icon name={item.icon} size={16} />
               <span>{item.label}</span>
               {item.badge && <em>{item.badge}</em>}
             </button>
@@ -241,29 +244,119 @@ function PortalLogin({ onLogin, error: initialError }) {
 function Dashboard({ patient, data, setPage }) {
   const upcoming = data.appointments.filter((item) => item.portal_status === "upcoming").slice(0, 3);
   const clinics = visitedClinics(patient, data.visits);
+  const [pdfClinic, setPdfClinic] = useState(null);
 
   return (
     <div className="portal-stack">
       <Panel title="Clinics You Visited">
         <div className="portal-clinic-list">
-          {clinics.length ? clinics.map((clinic, index) => <ClinicRow key={`${clinic.name}-${index}`} clinic={clinic} />) : <Empty text="No linked clinics yet" />}
+          {clinics.length
+            ? clinics.map((clinic, index) => (
+                <ClinicRow key={`${clinic.name}-${index}`} clinic={clinic} onClick={() => setPdfClinic(clinic)} />
+              ))
+            : <Empty text="No linked clinics yet" />}
         </div>
       </Panel>
       <Panel title="Upcoming Appointments" action="View all" onAction={() => setPage("appointments")}>
         {upcoming.length ? upcoming.map((item) => <AppointmentRow key={item.id} item={item} />) : <Empty text="No upcoming appointments" />}
       </Panel>
+      {pdfClinic && (
+        <PrescriptionPdfModal
+          clinic={pdfClinic}
+          patient={patient}
+          prescription={data.prescriptions[0] || null}
+          onClose={() => setPdfClinic(null)}
+        />
+      )}
     </div>
   );
 }
 
-function ClinicRow({ clinic }) {
+function ClinicRow({ clinic, onClick }) {
   return (
-    <div className="portal-clinic-row">
+    <div className="portal-clinic-row" onClick={onClick} style={{ cursor: "pointer" }}>
       <div className="portal-brand-mark small">DN</div>
-      <div>
+      <div style={{ flex: 1 }}>
         <strong>{clinic.name}</strong>
         <span>{clinic.doctor_name || clinic.doctor || "Doctor"}{clinic.speciality || clinic.designation ? ` - ${clinic.speciality || clinic.designation}` : ""}</span>
         <small>{clinic.visited_at ? `Visited on ${formatDate(clinic.visited_at)}` : "Visit date not available"}</small>
+      </div>
+      <span style={{ fontSize: 11, color: "#0f766e", fontWeight: 600, whiteSpace: "nowrap" }}>View Rx →</span>
+    </div>
+  );
+}
+
+function PrescriptionPdfModal({ clinic, patient, prescription, onClose }) {
+  const meds = prescription?.medicines || [];
+  const notes = prescription?.notes || "";
+  const advice = prescription?.advice || (notes.match(/Advice:\s*(.+)/)?.[1] || "");
+
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.55)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={onClose}>
+      <div style={{ background: "#fff", borderRadius: 10, maxWidth: 620, width: "100%", maxHeight: "90vh", overflowY: "auto", padding: "28px 32px", boxShadow: "0 20px 60px rgba(0,0,0,.25)" }} onClick={e => e.stopPropagation()}>
+        {/* Header */}
+        <div style={{ borderBottom: "2px solid #0f766e", paddingBottom: 12, marginBottom: 14, display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+          <div>
+            <div style={{ fontSize: 18, fontWeight: 700, color: "#0f766e" }}>{clinic.name}</div>
+            <div style={{ fontSize: 12, color: "#555", marginTop: 2 }}>{clinic.doctor_name || "Doctor"}{clinic.speciality ? ` · ${clinic.speciality}` : ""}</div>
+          </div>
+          <div style={{ textAlign: "right", fontSize: 11, color: "#777" }}>
+            <div>Date: {prescription ? formatDate(prescription.created_at || prescription.date) : new Date().toLocaleDateString("en-IN")}</div>
+          </div>
+        </div>
+        {/* Patient */}
+        <div style={{ background: "#f0fdfa", border: "1px solid #ccfbf1", borderRadius: 6, padding: "8px 12px", marginBottom: 14, fontSize: 12, display: "flex", gap: 20, flexWrap: "wrap" }}>
+          <span><b>Patient:</b> {patient?.name || "—"}</span>
+          <span><b>Age/Sex:</b> {patient?.age || "—"} / {patient?.gender || "—"}</span>
+          {patient?.phone && <span><b>Ph:</b> {patient.phone}</span>}
+        </div>
+        {/* Diagnosis */}
+        {prescription?.diagnosis && (
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#0f766e", textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 4 }}>Diagnosis</div>
+            <div style={{ fontSize: 13 }}>{prescription.diagnosis}</div>
+          </div>
+        )}
+        {/* Rx */}
+        {meds.length > 0 && (
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#0f766e", textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 6 }}>Prescription (Rx)</div>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: "#f0fdfa" }}>
+                  {["#", "Medicine", "Dose", "Frequency", "Duration", "Notes"].map(h => (
+                    <th key={h} style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "left", fontSize: 10, fontWeight: 700 }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {meds.map((med, i) => (
+                  <tr key={i} style={{ background: i % 2 === 0 ? "#fff" : "#f8fafc" }}>
+                    <td style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "center" }}>{i + 1}</td>
+                    <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontWeight: 600 }}>{med.name}</td>
+                    <td style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "center" }}>{med.dosage || "—"}</td>
+                    <td style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "center", fontWeight: 700 }}>{med.frequency || "—"}</td>
+                    <td style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "center" }}>{med.duration || "—"}</td>
+                    <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: 10, color: "#666" }}>{med.notes || ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {/* Advice */}
+        {advice && (
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#0f766e", textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 4 }}>Advice</div>
+            <div style={{ fontSize: 12, whiteSpace: "pre-wrap" }}>{advice}</div>
+          </div>
+        )}
+        {!prescription && <div style={{ padding: "20px 0", textAlign: "center", color: "#94a3b8", fontSize: 13 }}>No prescriptions on record yet from this clinic.</div>}
+        {/* Actions */}
+        <div style={{ display: "flex", gap: 10, marginTop: 18, paddingTop: 14, borderTop: "1px solid #e2e8f0" }}>
+          <button style={{ flex: 1, padding: "8px 0", borderRadius: 6, border: "1px solid #0f766e", background: "#f0fdfa", color: "#0f766e", fontWeight: 700, fontSize: 12, cursor: "pointer" }} onClick={() => window.print()}>🖨 Print</button>
+          <button style={{ flex: 1, padding: "8px 0", borderRadius: 6, border: "none", background: "#0f766e", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }} onClick={onClose}>Close</button>
+        </div>
       </div>
     </div>
   );
@@ -341,7 +434,7 @@ function Prescriptions({ prescriptions }) {
               <div className="portal-expanded">
                 {(rx.medicines || []).map((med, index) => <MedicineRow key={`${med.name}-${index}`} med={med} large />)}
                 {rx.advice && <div className="portal-note"><strong>Doctor's advice</strong><p>{rx.advice}</p></div>}
-                <button className="portal-secondary" onClick={() => download(rx.id)}><i className="ti ti-download" /> Download</button>
+                <button className="portal-secondary" onClick={() => download(rx.id)}><Icon name="ti-download" size={16} /> Download</button>
               </div>
             )}
           </div>
@@ -372,7 +465,7 @@ function LabReports({ labs, refresh }) {
     <div className="portal-stack">
       <PageHeader title="Lab Reports" />
       <div className="portal-upload">
-        <i className="ti ti-cloud-upload" />
+        <Icon name="ti-cloud-upload" size={16} />
         <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] || null)} />
         <button className="portal-primary small" disabled={!file || saving} onClick={handleUpload}>{saving ? "Uploading..." : "Upload Report"}</button>
       </div>
@@ -387,6 +480,122 @@ function LabReports({ labs, refresh }) {
           </div>
         )) : <Empty text="No lab reports uploaded yet" />}
       </div>
+    </div>
+  );
+}
+
+// ── VACCINATION SCHEDULE (standard Indian immunisation schedule) ──────────────
+const VACC_SCHEDULE = [
+  { name:"BCG", disease:"Tuberculosis", age:"At birth", category:"Birth" },
+  { name:"OPV-0", disease:"Polio", age:"At birth", category:"Birth" },
+  { name:"Hepatitis B (Birth dose)", disease:"Hepatitis B", age:"At birth", category:"Birth" },
+  { name:"DPT-1 + OPV-1 + HepB-1 + Hib-1", disease:"Diphtheria / Pertussis / Tetanus / Polio / HepB", age:"6 weeks", category:"6–14 weeks" },
+  { name:"DPT-2 + OPV-2 + HepB-2 + Hib-2", disease:"Diphtheria / Pertussis / Tetanus / Polio / HepB", age:"10 weeks", category:"6–14 weeks" },
+  { name:"DPT-3 + OPV-3 + HepB-3 + Hib-3", disease:"Diphtheria / Pertussis / Tetanus / Polio / HepB", age:"14 weeks", category:"6–14 weeks" },
+  { name:"MMR-1", disease:"Measles / Mumps / Rubella", age:"9 months", category:"9–12 months" },
+  { name:"Typhoid (Dose 1)", disease:"Typhoid fever", age:"9 months", category:"9–12 months" },
+  { name:"Hepatitis A (Dose 1)", disease:"Hepatitis A", age:"12 months", category:"9–12 months" },
+  { name:"DPT Booster-1 + OPV Booster", disease:"Diphtheria / Pertussis / Tetanus / Polio", age:"16–24 months", category:"Boosters" },
+  { name:"MMR-2", disease:"Measles / Mumps / Rubella", age:"15–18 months", category:"Boosters" },
+  { name:"Varicella (Dose 1)", disease:"Chickenpox", age:"15 months", category:"Boosters" },
+  { name:"Hepatitis A (Dose 2)", disease:"Hepatitis A", age:"18 months", category:"Boosters" },
+  { name:"Typhoid Booster", disease:"Typhoid fever", age:"2 years", category:"Boosters" },
+  { name:"DPT Booster-2", disease:"Diphtheria / Pertussis / Tetanus", age:"5 years", category:"School Age" },
+  { name:"MMR Booster", disease:"Measles / Mumps / Rubella", age:"5 years", category:"School Age" },
+  { name:"Varicella (Dose 2)", disease:"Chickenpox", age:"5 years", category:"School Age" },
+  { name:"Td (Tetanus + diphtheria)", disease:"Tetanus / Diphtheria", age:"10 years", category:"Adolescent" },
+  { name:"HPV (Girls)", disease:"Cervical Cancer (HPV)", age:"9–14 years", category:"Adolescent" },
+  { name:"Influenza (annual)", disease:"Influenza / Flu", age:"Annual", category:"Adult" },
+  { name:"Td Booster", disease:"Tetanus / Diphtheria", age:"Every 10 years", category:"Adult" },
+  { name:"Covid-19 + Booster", disease:"COVID-19", age:"As per schedule", category:"Adult" },
+  { name:"Pneumococcal (PCV)", disease:"Pneumococcal disease", age:"As recommended", category:"Adult" },
+];
+
+function Vaccinations({ patient }) {
+  const storageKey = `vacc_records_${patient?.id || "guest"}`;
+  const [records, setRecords] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(storageKey) || "{}"); }
+    catch { return {}; }
+  });
+  const [editing, setEditing] = useState(null); // vaccine name being edited
+  const [editData, setEditData] = useState({ date: "", batch: "", notes: "" });
+
+  const save = (name, data) => {
+    const updated = { ...records, [name]: data };
+    setRecords(updated);
+    localStorage.setItem(storageKey, JSON.stringify(updated));
+    setEditing(null);
+  };
+  const remove = (name) => {
+    const updated = { ...records };
+    delete updated[name];
+    setRecords(updated);
+    localStorage.setItem(storageKey, JSON.stringify(updated));
+  };
+
+  const categories = [...new Set(VACC_SCHEDULE.map(v => v.category))];
+  const doneCount = VACC_SCHEDULE.filter(v => records[v.name]?.date).length;
+
+  return (
+    <div className="portal-stack">
+      <PageHeader title="Vaccination Book" />
+      <div style={{ background: "#f0fdfa", border: "1px solid #ccfbf1", borderRadius: 8, padding: "10px 14px", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+        <div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "#0f766e" }}>{patient?.name || "Patient"}'s Vaccination Record</div>
+          <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>{doneCount} of {VACC_SCHEDULE.length} vaccines recorded</div>
+        </div>
+        <button className="portal-secondary" style={{ fontSize: 11 }} onClick={() => window.print()}>🖨 Print Card</button>
+      </div>
+
+      {categories.map(cat => {
+        const vaccines = VACC_SCHEDULE.filter(v => v.category === cat);
+        return (
+          <div key={cat} className="portal-panel">
+            <h3 style={{ marginBottom: 10, color: "#0f766e" }}>{cat}</h3>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {vaccines.map(v => {
+                const rec = records[v.name];
+                const done = !!rec?.date;
+                return (
+                  <div key={v.name} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", background: done ? "#f0fdf4" : "#f8fafc", borderRadius: 6, border: `1px solid ${done ? "#bbf7d0" : "#e2e8f0"}` }}>
+                    <div style={{ width: 22, height: 22, borderRadius: "50%", background: done ? "#16a34a" : "#e2e8f0", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: 13, color: done ? "#fff" : "#94a3b8", fontWeight: 700 }}>
+                      {done ? "✓" : "○"}
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: "#0f172a" }}>{v.name}</div>
+                      <div style={{ fontSize: 10, color: "#64748b" }}>{v.disease} · Recommended: {v.age}</div>
+                      {done && <div style={{ fontSize: 10, color: "#16a34a", marginTop: 2 }}>Given: {formatDate(rec.date)}{rec.batch ? ` · Batch: ${rec.batch}` : ""}{rec.notes ? ` · ${rec.notes}` : ""}</div>}
+                    </div>
+                    {editing === v.name ? (
+                      <div style={{ display: "flex", gap: 5, alignItems: "center", flexShrink: 0 }}>
+                        <input type="date" value={editData.date} onChange={e => setEditData(d => ({ ...d, date: e.target.value }))}
+                          style={{ fontSize: 11, padding: "3px 6px", border: "1px solid #ccc", borderRadius: 4, width: 120 }} />
+                        <input placeholder="Batch#" value={editData.batch} onChange={e => setEditData(d => ({ ...d, batch: e.target.value }))}
+                          style={{ fontSize: 11, padding: "3px 6px", border: "1px solid #ccc", borderRadius: 4, width: 70 }} />
+                        <input placeholder="Notes" value={editData.notes} onChange={e => setEditData(d => ({ ...d, notes: e.target.value }))}
+                          style={{ fontSize: 11, padding: "3px 6px", border: "1px solid #ccc", borderRadius: 4, width: 80 }} />
+                        <button onClick={() => save(v.name, editData)} disabled={!editData.date}
+                          style={{ padding: "3px 8px", borderRadius: 4, border: "none", background: "#16a34a", color: "#fff", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>Save</button>
+                        <button onClick={() => setEditing(null)}
+                          style={{ padding: "3px 6px", borderRadius: 4, border: "1px solid #ccc", background: "#fff", fontSize: 11, cursor: "pointer" }}>✕</button>
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
+                        <button onClick={() => { setEditing(v.name); setEditData(rec || { date: "", batch: "", notes: "" }); }}
+                          style={{ padding: "3px 9px", borderRadius: 4, border: "1px solid #0f766e", background: "#f0fdfa", color: "#0f766e", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
+                          {done ? "Edit" : "+ Add"}
+                        </button>
+                        {done && <button onClick={() => remove(v.name)}
+                          style={{ padding: "3px 7px", borderRadius: 4, border: "1px solid #fca5a5", background: "#fef2f2", color: "#ef4444", fontSize: 11, cursor: "pointer" }}>✕</button>}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -527,7 +736,7 @@ function PageHeader({ title, action, onAction, children }) {
 }
 
 function Empty({ text }) {
-  return <div className="portal-empty"><i className="ti ti-folder-open" /> {text}</div>;
+  return <div className="portal-empty"><Icon name="ti-folder-open" size={16} /> {text}</div>;
 }
 
 function MedicineRow({ med, large = false }) {
